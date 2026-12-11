@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Telegram Job Filter</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="page">
+    <section class="hero">
+      <h1>Telegram Job Filter</h1>
+      <p>{{ active_channel.name }} · filtered for {{ target_batch }} batch engineering roles.</p>
+    </section>
+
+    <nav class="channel-tabs">
+      {% for ch in channels %}
+      <div class="channel-tab-wrap{% if active_channel and ch.key == active_channel.key %} active{% endif %}">
+        <a class="channel-tab{% if active_channel and ch.key == active_channel.key %} active{% endif %}"
+           href="/?channel={{ ch.key }}">
+          {{ ch.name }}
+        </a>
+        <button type="button" class="channel-fetch-btn" data-channel="{{ ch.key }}" title="Fetch new jobs">
+          ↻
+        </button>
+      </div>
+      {% endfor %}
+      {% for ch in media_channels %}
+      <div class="channel-tab-wrap{% if active_media and ch.key == active_media.key %} active{% endif %}">
+        <a class="channel-tab{% if active_media and ch.key == active_media.key %} active{% endif %}"
+           href="/media?channel={{ ch.key }}">
+          {{ ch.name }}
+        </a>
+      </div>
+      {% endfor %}
+    </nav>
+
+    <div class="collector-bar">
+      <button type="button" id="fetch-active-btn" class="button primary" data-channel="{{ active_channel.key }}">
+        Fetch new jobs
+      </button>
+      <button type="button" id="watch-toggle-btn" class="button secondary">
+        {% if collector_status.watch_running %}Stop watching{% else %}Watch all channels{% endif %}
+      </button>
+      <button type="button" id="cleanup-btn" class="button danger" data-channel="{{ active_channel.key }}">
+        Delete oldest 100
+      </button>
+      <span id="collector-status" class="collector-status">{{ collector_status.message }}</span>
+    </div>
+
+    <section class="stats">
+      <div class="stat-card">
+        <strong>{{ stats.total }}</strong>
+        <span>Listings in this channel</span>
+      </div>
+      <div class="stat-card">
+        <strong>{{ stats.matching }}</strong>
+        <span>Matching current filters</span>
+      </div>
+      <div class="stat-card">
+        <strong>{{ stats.today }}</strong>
+        <span>Posted today</span>
+      </div>
+    </section>
+
+    <form class="filters" method="get">
+      <input type="hidden" name="channel" value="{{ active_channel.key }}">
+
+      <div class="filters-row">
+        <div class="field">
+          <label>Recency</label>
+          <div class="pills">
+            {% for preset in presets %}
+            <a class="pill{% if filters.days == preset %} active{% endif %}"
+               href="/?channel={{ active_channel.key }}&days={{ preset }}&batch={{ filters.batch }}&require_pay={{ filters.require_pay|lower }}&require_role={{ filters.require_role|lower }}&require_batch={{ filters.require_batch|lower }}&role={{ filters.role }}">
+              {{ preset }}d
+            </a>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="days">Days</label>
+          <input id="days" name="days" type="number" min="1" max="{{ active_channel.max_days }}" value="{{ filters.days }}">
+        </div>
+
+        <div class="field">
+          <label for="batch">Batch year</label>
+          <input id="batch" name="batch" type="number" value="{{ filters.batch }}">
+        </div>
+
+        <div class="field">
+          <label for="role">Role keyword</label>
+          <input id="role" name="role" type="text" placeholder="e.g. sde" value="{{ filters.role }}">
+        </div>
+      </div>
+
+      <div class="toggles">
+        <label class="toggle">
+          <input type="hidden" name="require_batch" value="false">
+          <input type="checkbox" name="require_batch" value="true"{% if filters.require_batch %} checked{% endif %}>
+          Batch includes {{ target_batch }}
+        </label>
+        <label class="toggle">
+          <input type="hidden" name="require_role" value="false">
+          <input type="checkbox" name="require_role" value="true"{% if filters.require_role %} checked{% endif %}>
+          Engineering roles only
+        </label>
+        <label class="toggle">
+          <input type="hidden" name="require_pay" value="false">
+          <input type="checkbox" name="require_pay" value="true"{% if filters.require_pay %} checked{% endif %}>
+          Pay &gt; {{ min_ctc }} LPA or &gt; ₹{{ "{:,.0f}".format(min_stipend) }}/month, plus unlisted and competitive
+        </label>
+      </div>
+
+      <div class="actions">
+        <button class="primary" type="submit">Apply filters</button>
+        <a class="button secondary" href="/?channel={{ active_channel.key }}">Reset to channel defaults</a>
+      </div>
+    </form>
+
+    <div class="results-head">
+      <h2>{{ stats.matching }} jobs found</h2>
+    </div>
+
+    {% if listings %}
+    <div class="grid">
+      {% for job in listings %}
+      <article class="job-card">
+        <div class="job-head">
+          <div>
+            <h3><span class="company">{{ job.company or "Unknown company" }}</span></h3>
+            <div>{{ job.role or "Role not listed" }}</div>
+          </div>
+          <div class="meta">{{ job.posted_relative }} · #{{ job.message_id }}</div>
+        </div>
+
+        <div class="badges">
+          <span class="badge">Batch {{ job.batch_display }}</span>
+          <span class="badge green">{{ job.comp_display }}</span>
+          <span class="badge gray">{{ job.location or "Location not listed" }}</span>
+          {% if job.is_remote %}
+          <span class="badge orange">Remote</span>
+          {% endif %}
+          {% if job.is_intern %}
+          <span class="badge">Internship</span>
+          {% endif %}
+        </div>
+
+        <div class="card-actions">
+          {% if job.apply_url %}
+          <a class="button primary" href="{{ job.apply_url }}" target="_blank" rel="noopener">Apply online</a>
+          {% elif job.apply_email %}
+          <a class="button primary" href="mailto:{{ job.apply_email }}">Email to apply</a>
+          {% endif %}
+        </div>
+
+        <details>
+          <summary>View details</summary>
+          <div class="detail-body">{{ job.raw_text }}</div>
+        </details>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">
+      <p>No listings match your current filters for {{ active_channel.name }}.</p>
+      <p>Try widening recency to {{ active_channel.max_days }} days or turning off the pay filter.</p>
+    </div>
+    {% endif %}
+  </div>
+
+  <script>
+    const statusEl = document.getElementById("collector-status");
+    const watchBtn = document.getElementById("watch-toggle-btn");
+    let watchRunning = {{ "true" if collector_status.watch_running else "false" }};
+
+    function setBusy(busy, message) {
+      document.querySelectorAll(".channel-fetch-btn, #fetch-active-btn, #watch-toggle-btn, #cleanup-btn")
+        .forEach(btn => btn.disabled = busy);
+      if (message) statusEl.textContent = message;
+    }
+
+    async function fetchChannel(channelKey) {
+      setBusy(true, `Fetching from ${channelKey}...`);
+      try {
+        const res = await fetch(`/api/fetch?channel=${encodeURIComponent(channelKey)}&limit=100`, {
+          method: "POST",
+        });
+        const data = await res.json();
+        statusEl.textContent = data.message || data.error || "Fetch finished.";
+        if (data.ok) window.location.reload();
+      } catch (err) {
+        statusEl.textContent = "Fetch failed.";
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    document.getElementById("fetch-active-btn").addEventListener("click", (e) => {
+      fetchChannel(e.currentTarget.dataset.channel);
+    });
+
+    document.querySelectorAll(".channel-fetch-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        fetchChannel(btn.dataset.channel);
+      });
+    });
+
+    document.getElementById("cleanup-btn").addEventListener("click", async (e) => {
+      const channelKey = e.currentTarget.dataset.channel;
+      const ok = window.confirm(`Delete the 100 oldest posts from ${channelKey}? This cannot be undone.`);
+      if (!ok) return;
+      setBusy(true, "Deleting oldest posts...");
+      try {
+        const res = await fetch(`/api/posts/cleanup?channel=${encodeURIComponent(channelKey)}&limit=100`, {
+          method: "POST",
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          statusEl.textContent = data.message || data.error || data.detail || "Cleanup failed.";
+          return;
+        }
+        statusEl.textContent = data.message || "Cleanup finished.";
+        window.location.reload();
+      } catch (err) {
+        statusEl.textContent = "Cleanup failed.";
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    watchBtn.addEventListener("click", async () => {
+      setBusy(true, watchRunning ? "Stopping watch..." : "Starting watch...");
+      try {
+        const url = watchRunning ? "/api/watch/stop" : "/api/watch/start?backfill=50";
+        const res = await fetch(url, { method: "POST" });
+        const data = await res.json();
+        statusEl.textContent = data.message || data.error || "Done.";
+        if (data.ok) window.location.reload();
+      } catch (err) {
+        statusEl.textContent = "Watch action failed.";
+      } finally {
+        setBusy(false);
+      }
+    });
+  </script>
+</body>
+</html>

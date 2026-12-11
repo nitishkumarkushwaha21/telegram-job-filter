@@ -1,0 +1,11 @@
+.env
+*.session
+*.session-journal
+data/
+downloads/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+channels.json
+media_channels.json

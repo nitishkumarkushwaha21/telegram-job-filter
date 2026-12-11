@@ -1,0 +1,14 @@
+{
+  "name": "telegram-job-filter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Personal Telegram job-lead collector and filter",
+  "scripts": {
+    "dev": "node scripts/run.cjs app.web",
+    "start": "npm run dev",
+    "stop": "node scripts/kill-port.cjs 8000",
+    "collect": "node scripts/run.cjs app.collector --backfill 500",
+    "watch": "node scripts/run.cjs app.collector --backfill 50 --watch",
+    "reparse": "node scripts/run.cjs app.reparse"
+  }
+}

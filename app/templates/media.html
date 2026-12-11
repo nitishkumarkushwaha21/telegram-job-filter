@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ active_media.name }} media</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="page">
+    <section class="hero">
+      <h1>Telegram Job Filter</h1>
+      <p>{{ active_media.name }} · download videos, PDFs, photos, and files locally.</p>
+    </section>
+
+    <nav class="channel-tabs">
+      {% for ch in channels %}
+      <div class="channel-tab-wrap">
+        <a class="channel-tab" href="/?channel={{ ch.key }}">{{ ch.name }}</a>
+      </div>
+      {% endfor %}
+      {% for ch in media_channels %}
+      <div class="channel-tab-wrap{% if active_media and ch.key == active_media.key %} active{% endif %}">
+        <a class="channel-tab{% if active_media and ch.key == active_media.key %} active{% endif %}"
+           href="/media?channel={{ ch.key }}">
+          {{ ch.name }}
+        </a>
+      </div>
+      {% endfor %}
+    </nav>
+
+    <div class="command-bar">
+      <button type="button" id="scan-btn" class="button primary command-btn" data-channel="{{ active_media.key }}">
+        <strong>Scan last 500</strong>
+        <span class="command-hint">python -m app.media --scan 500</span>
+      </button>
+      <button type="button" id="download-all-btn" class="button secondary command-btn" data-channel="{{ active_media.key }}">
+        <strong>Download all</strong>
+        <span class="command-hint">python -m app.media --download</span>
+      </button>
+      <button type="button" id="download-videos-btn" class="button secondary command-btn" data-channel="{{ active_media.key }}">
+        <strong>Download videos</strong>
+        <span class="command-hint">python -m app.media --download --kind video</span>
+      </button>
+      <button type="button" id="open-folder-btn" class="button secondary command-btn">
+        <strong>Open folder</strong>
+        <span class="command-hint">{{ downloads_dir }}</span>
+      </button>
+      <span id="collector-status" class="collector-status">{{ collector_status.message }}</span>
+    </div>
+
+    <div id="download-progress" class="download-progress hidden">
+      <div class="download-progress-head">
+        <span id="download-progress-name">Preparing download...</span>
+        <strong id="download-progress-pct">0%</strong>
+      </div>
+      <div class="download-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="download-progress-bar" class="download-progress-fill"></div>
+      </div>
+      <div id="download-progress-meta" class="download-progress-meta"></div>
+    </div>
+
+    <section class="stats stats-4">
+      <div class="stat-card">
+        <strong>{{ stats.total }}</strong>
+        <span>Media indexed</span>
+      </div>
+      <div class="stat-card">
+        <strong>{{ stats.downloaded }}</strong>
+        <span>Saved files (all types)</span>
+      </div>
+      <div class="stat-card">
+        <strong>{{ stats.pending }}</strong>
+        <span>Still missing</span>
+      </div>
+      <div class="stat-card">
+        <strong>{{ stats.errors }}</strong>
+        <span>Failed</span>
+      </div>
+    </section>
+
+    <div class="filters media-filters">
+      <div class="field">
+        <label>Type</label>
+        <div class="pills">
+          {% for value, label in kinds %}
+          <a class="pill{% if kind == value %} active{% endif %}"
+             href="/media?channel={{ active_media.key }}{% if value %}&kind={{ value }}{% endif %}">
+            {{ label }}
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="results-head">
+      <h2>{{ stats.matching }} items{% if kind %} ({{ kind }}){% endif %}</h2>
+    </div>
+
+    {% if items %}
+    <div class="grid">
+      {% for item in items %}
+      <article class="job-card media-card" data-id="{{ item.id }}" data-filename="{{ item.filename }}">
+        <div class="job-head">
+          <div>
+            <h3>{{ item.filename or (item.kind ~ " #" ~ item.message_id) }}</h3>
+            {% if item.caption_preview %}
+            <div class="media-caption">{{ item.caption_preview }}</div>
+            {% endif %}
+          </div>
+          <div class="meta">{{ item.posted_relative }} · #{{ item.message_id }}</div>
+        </div>
+
+        <div class="badges">
+          <span class="badge">{{ item.kind }}</span>
+          <span class="badge gray">{{ item.size_display }}</span>
+          {% if item.status == "downloaded" %}
+          <span class="badge green">Downloaded</span>
+          {% elif item.status == "error" %}
+          <span class="badge orange">Failed</span>
+          {% else %}
+          <span class="badge gray">Not downloaded</span>
+          {% endif %}
+        </div>
+
+        {% if item.error_text %}
+        <p class="media-error">{{ item.error_text }}</p>
+        {% endif %}
+
+        <div class="card-progress hidden">
+          <div class="card-progress-track">
+            <div class="card-progress-fill"></div>
+          </div>
+          <span class="card-progress-pct">0%</span>
+        </div>
+
+        <div class="card-actions">
+          {% if item.status == "downloaded" %}
+          <a class="button primary" href="/api/media/file/{{ item.id }}" target="_blank" rel="noopener">Open file</a>
+          {% else %}
+          <button type="button" class="button primary download-one-btn" data-id="{{ item.id }}">Download</button>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">
+      <p>No media indexed yet for {{ active_media.name }}.</p>
+      <p>Click <strong>Scan last 500</strong> to list videos, PDFs, photos, and other files.</p>
+    </div>
+    {% endif %}
+  </div>
+
+  <script>
+    const statusEl = document.getElementById("collector-status");
+    const channelKey = "{{ active_media.key }}";
+    let wasBusy = {{ "true" if collector_status.fetch_running or collector_status.watch_running else "false" }};
+
+    const progressWrap = document.getElementById("download-progress");
+    const progressName = document.getElementById("download-progress-name");
+    const progressPct = document.getElementById("download-progress-pct");
+    const progressBar = document.getElementById("download-progress-bar");
+    const progressMeta = document.getElementById("download-progress-meta");
+    const progressTrack = progressWrap.querySelector(".download-progress-track");
+
+    function formatMb(bytes) {
+      return (Number(bytes || 0) / 1_000_000).toFixed(0);
+    }
+
+    function hideProgress() {
+      progressWrap.classList.add("hidden");
+      document.querySelectorAll(".media-card").forEach((card) => {
+        card.classList.remove("downloading");
+        const local = card.querySelector(".card-progress");
+        if (local) local.classList.add("hidden");
+      });
+    }
+
+    function showProgress(progress) {
+      const percent = Math.max(0, Math.min(100, Number(progress.percent || 0)));
+      progressWrap.classList.remove("hidden");
+      progressName.textContent = progress.filename || "Downloading...";
+      progressPct.textContent = `${percent.toFixed(0)}%`;
+      progressBar.style.width = `${percent}%`;
+      progressTrack.setAttribute("aria-valuenow", String(Math.round(percent)));
+      if (progress.complete) {
+        progressMeta.textContent = `${formatMb(progress.received)} / ${formatMb(progress.complete)} MB · file ${progress.index || 1} of ${progress.total || 1}`;
+      } else {
+        progressMeta.textContent = `${formatMb(progress.received)} MB downloaded`;
+      }
+
+      document.querySelectorAll(".media-card").forEach((card) => {
+        const match = String(card.dataset.id) === String(progress.item_id);
+        card.classList.toggle("downloading", match);
+        const local = card.querySelector(".card-progress");
+        if (!local) return;
+        local.classList.toggle("hidden", !match);
+        if (match) {
+          local.querySelector(".card-progress-fill").style.width = `${percent}%`;
+          local.querySelector(".card-progress-pct").textContent = `${percent.toFixed(0)}%`;
+        }
+      });
+    }
+
+    function setBusy(busy, message) {
+      document.querySelectorAll("#scan-btn, #download-all-btn, #download-videos-btn, .download-one-btn")
+        .forEach(btn => btn.disabled = busy);
+      if (message) statusEl.textContent = message;
+    }
+
+    async function pollStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+        const busy = Boolean(data.fetch_running || data.watch_running);
+        if (data.message) statusEl.textContent = data.message;
+        setBusy(busy);
+        if (busy && data.progress && data.progress.filename) showProgress(data.progress);
+        else hideProgress();
+        if (wasBusy && !busy) window.location.reload();
+        wasBusy = busy;
+        return data;
+      } catch (err) {
+        return null;
+      }
+    }
+
+    setBusy(wasBusy);
+    pollStatus();
+    setInterval(pollStatus, 1000);
+
+    async function runAction(url, busyMessage) {
+      const current = await pollStatus();
+      if (current && (current.fetch_running || current.watch_running)) {
+        statusEl.textContent = current.message || "A download is already running. Wait for it to finish.";
+        return;
+      }
+      setBusy(true, busyMessage);
+      try {
+        const res = await fetch(url, { method: "POST" });
+        const data = await res.json();
+        statusEl.textContent = data.message || data.error || "Done.";
+        if (data.ok) window.location.reload();
+      } catch (err) {
+        statusEl.textContent = "Request failed.";
+      } finally {
+        pollStatus();
+      }
+    }
+
+    document.getElementById("scan-btn").addEventListener("click", () => {
+      runAction(
+        `/api/media/scan?channel=${encodeURIComponent(channelKey)}&limit=500`,
+        "Scanning last 500 messages..."
+      );
+    });
+
+    document.getElementById("download-all-btn").addEventListener("click", () => {
+      runAction(
+        `/api/media/download?channel=${encodeURIComponent(channelKey)}`,
+        "Downloading all missing files..."
+      );
+    });
+
+    document.getElementById("download-videos-btn").addEventListener("click", () => {
+      runAction(
+        `/api/media/download?channel=${encodeURIComponent(channelKey)}&kind=video`,
+        "Downloading missing videos..."
+      );
+    });
+
+    document.getElementById("open-folder-btn").addEventListener("click", async () => {
+      try {
+        const res = await fetch(`/api/media/open-folder?channel=${encodeURIComponent(channelKey)}`, {
+          method: "POST",
+        });
+        const data = await res.json();
+        if (!data.ok) statusEl.textContent = data.error || "Could not open folder.";
+      } catch (err) {
+        statusEl.textContent = "Could not open folder.";
+      }
+    });
+
+    document.querySelectorAll(".download-one-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        runAction(
+          `/api/media/download?item_id=${encodeURIComponent(btn.dataset.id)}`,
+          "Downloading file..."
+        );
+      });
+    });
+  </script>
+</body>
+</html>

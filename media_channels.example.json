@@ -1,0 +1,9 @@
+{
+  "channels": [
+    {
+      "key": "lectures",
+      "name": "Lecture channel",
+      "telegram": "@your_media_channel"
+    }
+  ]
+}

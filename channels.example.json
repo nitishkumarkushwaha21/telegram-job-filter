@@ -1,0 +1,19 @@
+{
+  "channels": [
+    {
+      "key": "jobs",
+      "name": "Job referrals",
+      "telegram": "@your_jobs_channel",
+      "target_batch": 2026,
+      "min_ctc_lpa": 10,
+      "min_stipend_monthly": 50000,
+      "default_days": 2,
+      "max_days": 14,
+      "role_keywords": [
+        "sde",
+        "software engineer",
+        "backend engineer"
+      ]
+    }
+  ]
+}
