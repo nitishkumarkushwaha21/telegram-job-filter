@@ -2,6 +2,8 @@
 
 A local app that reads Telegram referral channels you already belong to, splits messy posts into job cards, and shows only the ones that match your profile.
 
+On my portfolio: [nitish-kumar-portfolio-six.vercel.app](https://nitish-kumar-portfolio-six.vercel.app/)
+
 **Stack:** Python, Telethon (MTProto user API), FastAPI, SQLite, Jinja2.
 
 Referral channels often bundle several jobs into one numbered post. The Bot API cannot read the history of those chats unless a bot is added and then waits for new messages. This app signs in as your own account, backfills history, and keeps watching. Nothing is forwarded or reposted. Messages, listings, and downloaded files stay on your machine.
